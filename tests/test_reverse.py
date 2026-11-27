@@ -1,7 +1,11 @@
 """Проверки обратных зависимостей."""
 
+import contextlib
+import io
 import unittest
+from unittest.mock import patch
 
+from src.main import main
 from src.reverse import reverse_dependencies
 
 
@@ -29,3 +33,26 @@ class ReverseTests(unittest.TestCase):
     def test_no_reverse(self):
         """Отсутствие потребителей даёт пустой список."""
         self.assertEqual(reverse_dependencies({'A': []}, 'A'), [])
+
+
+    def test_maven_reverse_from_root(self):
+        """Поиск учитывает POM потребителя, заданного корнем графа."""
+        xml = (
+            b"<project><dependencies><dependency><groupId>demo</groupId>"
+            b"<artifactId>child</artifactId><version>1</version>"
+            b"</dependency></dependencies></project>"
+        )
+        with patch("src.maven.download_pom",
+                   side_effect=[xml, b"<project />"]):
+            with contextlib.redirect_stdout(io.StringIO()) as output:
+                code = main(["--package", "demo:child:1", "--root",
+                             "demo:parent:1", "--repo", "https://example.org"])
+        self.assertEqual(code, 0)
+        self.assertEqual(output.getvalue(), "demo:parent:1\n")
+
+    def test_maven_reverse_requires_root(self):
+        """Без области поиска программа сообщает, что ввести."""
+        with contextlib.redirect_stderr(io.StringIO()) as output:
+            code = main(["--package", "demo:child:1"])
+        self.assertEqual(code, 1)
+        self.assertIn("--root", output.getvalue())
