@@ -9,6 +9,7 @@ expect_error() {
 }
 expect_error --package bad
 expect_error --package g:a:1 --repo ftp://host
+expect_error --package g:a:1 --repo https://host:abc/maven2
 expect_error --package A --test --repo missing.json
 expect_error --package g:a:1 --output a.jpg
 expect_error --package g:a:1 --ascii yes
