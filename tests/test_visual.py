@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from src.graph import build_routes, combine_routes
 from src.visual import ascii_tree, mermaid_text, save_image
 
 
@@ -49,3 +50,18 @@ class VisualTests(unittest.TestCase):
                 with patch('src.visual.subprocess.run', side_effect=error):
                     with self.assertRaises(ValueError):
                         save_image({'A': []}, path)
+
+
+    def test_shared_package_keeps_path_exclusions(self):
+        """Пакет D выводится только в ветви, где он разрешён."""
+        source = {
+            "g:A:1": [("g:B:1", [("g", "D")]), ("g:C:1", [])],
+            "g:B:1": [("g:X:1", [])], "g:C:1": [("g:X:1", [])],
+            "g:X:1": [("g:D:1", [])], "g:D:1": [],
+        }
+        routes = build_routes("g:A:1", lambda name, root: source[name])
+        graph = combine_routes(routes)
+        tree = ascii_tree(graph, "g:A:1", routes)
+        left, right = tree.split("+-- g:C:1")
+        self.assertNotIn("g:D:1", left)
+        self.assertIn("g:D:1", right)
