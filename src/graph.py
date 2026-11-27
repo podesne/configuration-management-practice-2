@@ -40,35 +40,59 @@ def excluded(package, exclusions):
 
 
 def build_graph(start, loader, substring=""):
-    """Построить достижимый граф рекурсивным BFS по уровням."""
+    """Построить граф пакетов из связей, найденных обходом в ширину."""
+    return combine_routes(build_routes(start, loader, substring))
+
+
+def build_routes(start, loader, substring=""):
+    """Сохранить связи для каждого набора исключений на пути."""
     if filtered(start, substring):
         raise ValueError("Фильтр исключает начальный пакет")
-    graph = {}
-    visited = set()
-    visit_level([(start, frozenset())], loader, substring, graph, visited,
-                start)
-    return graph
+
+    def neighbors(state):
+        """Вернуть соседние состояния для одного шага BFS."""
+        return route_children(state, loader, substring, start)
+
+    routes = {}
+    visit_level([(start, frozenset())], neighbors, routes)
+    return routes
 
 
-def visit_level(level, loader, substring, graph, visited, start):
-    """Обработать один уровень и рекурсивно перейти к следующему."""
+def route_children(state, loader, substring, start):
+    """Применить исключения пути и собрать допустимых соседей."""
+    package, exclusions = state
+    children = []
+    for name, own_exclusions in loader(package, package == start):
+        if filtered(name, substring) or excluded(name, exclusions):
+            continue
+        child = (name, exclusions | frozenset(own_exclusions))
+        if child not in children:
+            children.append(child)
+    return children
+
+
+def visit_level(level, neighbors, visited):
+    """Записать связи текущего уровня и перейти к следующему."""
     if not level:
         return
     following = []
-    for package, exclusions in level:
-        state = (package, exclusions)
-        if state in visited:
-            continue
-        visited.add(state)
-        graph.setdefault(package, [])
-        for name, own_exclusions in loader(package, package == start):
-            if filtered(name, substring) or excluded(name, exclusions):
-                continue
-            if name not in graph[package]:
-                graph[package].append(name)
-            blocked = exclusions | frozenset(own_exclusions)
-            following.append((name, blocked))
-    visit_level(following, loader, substring, graph, visited, start)
+    for node in level:
+        if node not in visited:
+            children = neighbors(node)
+            visited[node] = children
+            following.extend(children)
+    visit_level(following, neighbors, visited)
+
+
+def combine_routes(routes):
+    """Объединить связи одного пакета для вывода общего графа."""
+    graph = {}
+    for (package, _), children in routes.items():
+        links = graph.setdefault(package, [])
+        for name, _ in children:
+            if name not in links:
+                links.append(name)
+    return graph
 
 
 def test_loader(graph):
