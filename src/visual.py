@@ -44,27 +44,31 @@ def save_image(graph, output):
     return source, path
 
 
-def ascii_tree(graph, start):
-    """Вернуть ASCII-дерево с отметками циклов и повторных вершин."""
+def ascii_tree(graph, start, routes=None):
+    """Вывести дерево и сохранить исключения каждой ветви."""
+    empty = frozenset()
+    if routes is None:
+        routes = {(name, empty): [(child, empty) for child in children]
+                  for name, children in graph.items()}
+    state = (start, empty)
     lines = [start]
-    tree_lines(graph, start, "", {start}, {start}, lines)
+    tree_lines(routes, state, "", {start}, {state}, lines)
     return "\n".join(lines)
 
 
-def tree_lines(graph, name, prefix, path, seen, lines):
-    """Добавить ветви дерева, не разворачивая циклы и повторы."""
-    children = graph[name]
-    for index, child in enumerate(children):
-        last = index == len(children) - 1
-        branch = "+-- "
+def tree_lines(routes, state, prefix, path, seen, lines):
+    """Добавить ветви дерева с отметками циклов и повторов."""
+    children = routes[state]
+    for index, child in enumerate(children, start=1):
+        name = child[0]
         marker = ""
-        if child in path:
+        if name in path:
             marker = " [цикл]"
         elif child in seen:
             marker = " [повтор]"
-        lines.append(prefix + branch + child + marker)
+        lines.append(prefix + "+-- " + name + marker)
         if not marker:
             seen.add(child)
-            continuation = "    " if last else "|   "
-            tree_lines(graph, child, prefix + continuation, path | {child},
+            continuation = "    " if index == len(children) else "|   "
+            tree_lines(routes, child, prefix + continuation, path | {name},
                        seen, lines)

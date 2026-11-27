@@ -17,8 +17,6 @@ def check_package(package):
         raise ValueError("Пакет задаётся как groupId:artifactId:version")
     if not all(re.fullmatch(COORDINATE, part) for part in parts):
         raise ValueError("Нужны точные координаты без диапазонов версий")
-    if any(part in (".", "..") for part in parts):
-        raise ValueError("Недопустимые координаты пакета")
     return parts
 
 
@@ -51,12 +49,6 @@ def validate_config(config):
         raise ValueError("Фильтр исключает начальный пакет")
 
 
-def print_config(config):
-    """Напечатать все параметры в формате ключ-значение."""
-    for key, value in vars(config).items():
-        print(f"{key}: {value}")
-
-
 def validate_test(config):
     """Проверить имя пакета и наличие файла в тестовом режиме."""
     if not re.fullmatch(r"[A-Z]+", config.package):
@@ -67,8 +59,23 @@ def validate_test(config):
 
 def validate_url(address):
     """Проверить базовый HTTP-адрес без авторизации и параметров."""
-    url = urlparse(address)
+    url = parse_repository_url(address)
+    if any(char.isspace() for char in address):
+        raise ValueError("Адрес репозитория не должен содержать пробелы")
     if url.scheme not in ("http", "https") or not url.hostname:
         raise ValueError("Адрес репозитория должен быть HTTP или HTTPS")
     if url.query or url.fragment or url.username or url.password:
         raise ValueError("Нужен базовый URL без параметров и авторизации")
+
+
+def parse_repository_url(address):
+    """Разобрать адрес и убедиться, что порт указан верно."""
+    try:
+        url = urlparse(address)
+        port = url.port
+    except ValueError as error:
+        raise ValueError("Неверный адрес или порт репозитория") from error
+    if port is None and url.netloc.endswith(":"):
+        raise ValueError("После двоеточия укажите порт")
+    return url
+
